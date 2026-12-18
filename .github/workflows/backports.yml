@@ -1,0 +1,100 @@
+name: Build Windows PHP backports
+on:
+  push:
+    branches: [feature/windows-backport-builds]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: PHP ${{ matrix.source.tag }} / ${{ matrix.arch }} / ${{ matrix.ts }}
+    runs-on: windows-2022
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x64, x86]
+        ts: [nts, ts]
+        source:
+          - {tag: '5.6.40', commit: '04fbf9492ad4e7f443392f7a69622af95e3f1188', legacy: true}
+          - {tag: '7.0.33', commit: 'a77ca9178c2ab613e3503ca9cf42327fa737b040', legacy: true}
+          - {tag: '7.1.33', commit: '751a652c6ab96a2a6df14c7061c1a9e4bead307a', legacy: true}
+          - {tag: '7.2.34', commit: '755b6d483efc536507f6b7feffaa9c1669782913', legacy: false}
+          - {tag: '7.3.33', commit: 'bf7eb9c3f8027ef781e4e67f5459bc885d735690', legacy: false}
+          - {tag: '7.4.33', commit: '16c792ffdee6416b21b9ceea71feb3ea56867647', legacy: false}
+          - {tag: '8.0.30', commit: '27964b7474b63884b8c73239feefb6076919c9b8', legacy: false}
+          - {tag: '8.1.34', commit: '437c350d6e0bb93eb7aadf69af6c5bd9573ccd95', legacy: false}
+    env:
+      BACKPORT_TAG: ${{ matrix.source.tag }}
+      BACKPORT_COMMIT: ${{ matrix.source.commit }}
+      PHP_BUILD_PROVIDER: The PHP Group
+    steps:
+      - name: Check out the tagged PHP source
+        uses: actions/checkout@v6
+        with:
+          repository: shivammathur/php-src-backports
+          ref: refs/tags/${{ matrix.source.tag }}
+          persist-credentials: false
+        env:
+          GIT_CONFIG_COUNT: 1
+          GIT_CONFIG_KEY_0: core.autocrlf
+          GIT_CONFIG_VALUE_0: 'false'
+
+      - name: Verify the tag and source version
+        shell: pwsh
+        run: |
+          if ((git rev-parse HEAD) -cne $env:BACKPORT_COMMIT) { throw 'Backport tag moved' }
+          $header = Get-Content main/php_version.h -Raw
+          if ($header -cnotmatch '(?m)^#define PHP_VERSION\s+"([^"]+)"' -or $Matches[1] -cne $env:BACKPORT_TAG) {
+            throw 'The version in php_version.h does not match the tag'
+          }
+          Write-Host "Source $env:BACKPORT_TAG at $env:BACKPORT_COMMIT"
+          if ('${{ matrix.arch }}-${{ matrix.ts }}' -eq 'x86-nts') {
+            git archive --format=zip "--prefix=php-$env:BACKPORT_TAG/" "-o" "php-$env:BACKPORT_TAG-src.zip" HEAD
+            if ($LASTEXITCODE -ne 0) { throw 'Source archive creation failed' }
+          }
+
+      - name: Save the original tagged source
+        if: matrix.arch == 'x86' && matrix.ts == 'nts'
+        uses: actions/upload-artifact@v7
+        with:
+          name: artifacts-source-${{ matrix.source.tag }}
+          path: php-${{ matrix.source.tag }}-src.zip
+          if-no-files-found: error
+
+      - name: Check out the package checks
+        uses: actions/checkout@v6
+        with:
+          path: backport-tools
+          sparse-checkout: scripts/backports
+          persist-credentials: false
+        env:
+          GIT_CONFIG_COUNT: 1
+          GIT_CONFIG_KEY_0: core.autocrlf
+          GIT_CONFIG_VALUE_0: 'false'
+
+      - name: Prepare PHP 5.6 for VC11
+        if: startsWith(matrix.source.tag, '5.6.')
+        shell: pwsh
+        run: ./backport-tools/scripts/backports/prepare-php56.ps1
+
+      - name: Build with the legacy Windows SDK
+        if: matrix.source.legacy
+        uses: shivammathur/php-windows-builder/php@8b4d1274f4aef8d7c88315f3f7e173596d4ebc81
+        with:
+          arch: ${{ matrix.arch }}
+          ts: ${{ matrix.ts }}
+
+      - name: Build with the Windows SDK
+        if: '!matrix.source.legacy'
+        uses: shivammathur/php-windows-builder/php@182dd36a615eb0867075b8151659805d094540d6
+        with:
+          arch: ${{ matrix.arch }}
+          ts: ${{ matrix.ts }}
+          sbom: 'true'
+
+      - name: Test the packaged PHP runtime
+        shell: pwsh
+        run: |
+          ./backport-tools/scripts/backports/test-package.ps1 -Version $env:BACKPORT_TAG -Arch '${{ matrix.arch }}' -Ts '${{ matrix.ts }}'
