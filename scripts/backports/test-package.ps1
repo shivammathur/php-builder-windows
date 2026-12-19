@@ -38,7 +38,7 @@ foreach ($entry in @('php.exe','php-cgi.exe','ext/php_pdo_oci.dll') + $oci) {
 }
 $result = & "$dir/php.exe" -n -r 'echo PHP_VERSION, "-", (PHP_ZTS ? "ts" : "nts");'
 if ($LASTEXITCODE -ne 0 -or ($result -join '') -cne "$Version-$Ts") {
-    throw "Unexpected runtime: $result"
+    throw "Unexpected runtime (exit $LASTEXITCODE): $result"
 }
 & "$dir/php.exe" -n -v
 if ($LASTEXITCODE -ne 0) { throw 'Unable to run the packaged CLI' }

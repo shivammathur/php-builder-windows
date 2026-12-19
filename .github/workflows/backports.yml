@@ -137,6 +137,17 @@ jobs:
         with:
           sparse-checkout: scripts/backports
           persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          repository: shivammathur/php-windows-builder
+          ref: 8b4d1274f4aef8d7c88315f3f7e173596d4ebc81
+          path: builder
+          persist-credentials: false
+      - name: Install the VC11 runtime for the packaged PHP
+        shell: pwsh
+        run: |
+          Import-Module ./builder/php/BuildPhp/BuildPhp.psd1
+          Install-VcRedist -VsVersion vc11 -Arch '${{ matrix.arch }}' -Directory $env:RUNNER_TEMP
       - uses: actions/download-artifact@v8
         with:
           github-token: ${{ github.token }}
