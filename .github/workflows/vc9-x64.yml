@@ -1,0 +1,82 @@
+name: PHP 5.3 and 5.4 VC9 x64 packages
+on:
+  push:
+    branches: [feature/vc9-x64-builds]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  build:
+    name: PHP ${{ matrix.source.version }} / x64 / ${{ matrix.ts }}
+    runs-on: windows-2022
+    strategy:
+      fail-fast: false
+      matrix:
+        ts: [nts, ts]
+        source:
+          - version: '5.3.29'
+            series: '5.3'
+            commit: 7428f586fbd4f1537477162c16c80ca72217f25c
+          - version: '5.4.45'
+            series: '5.4'
+            commit: ff3315590968f09d03e6c58890b5778fed4bec6c
+    env:
+      BACKPORT_COMMIT: ${{ matrix.source.commit }}
+      PHP_BUILD_PROVIDER: The PHP Group
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+        env:
+          GIT_CONFIG_COUNT: 1
+          GIT_CONFIG_KEY_0: core.autocrlf
+          GIT_CONFIG_VALUE_0: 'false'
+      - uses: actions/download-artifact@v7
+        with:
+          repository: shivammathur/winlib-builder
+          run-id: 50436427835
+          github-token: ${{ github.token }}
+          name: deps-${{ matrix.source.series }}-vc9-x64-partial
+          path: kit
+      - uses: actions/checkout@v6
+        with:
+          repository: shivammathur/php-src-backports
+          ref: ${{ matrix.source.commit }}
+          path: src
+          persist-credentials: false
+        env:
+          GIT_CONFIG_COUNT: 1
+          GIT_CONFIG_KEY_0: core.autocrlf
+          GIT_CONFIG_VALUE_0: 'false'
+      - uses: actions/checkout@v6
+        with:
+          repository: shivammathur/php-windows-builder
+          ref: 8b4d1274f4aef8d7c88315f3f7e173596d4ebc81
+          path: builder
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          repository: shivammathur/winlib-builder
+          ref: 580f43ee5619b0e537646cba36221fbf9ac3ae4c
+          path: winlibs
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          repository: php/php-sdk-binary-tools
+          ref: a05a0b4713671f0939dde9759659f76e808f6578
+          path: sdk
+          persist-credentials: false
+      - name: Build the legacy Windows packages
+        shell: pwsh
+        run: ./scripts/backports/build-vc9-x64.ps1 -Version '${{ matrix.source.version }}' -Ts '${{ matrix.ts }}'
+      - name: Check the ZIPs, PHP and Oracle extensions
+        shell: pwsh
+        run: ./scripts/backports/test-package.ps1 -Version '${{ matrix.source.version }}' -Arch x64 -Ts '${{ matrix.ts }}'
+      - uses: actions/upload-artifact@v7
+        with:
+          name: php-${{ matrix.source.version }}-vc9-x64-${{ matrix.ts }}
+          path: artifacts/*.zip
+          if-no-files-found: error
