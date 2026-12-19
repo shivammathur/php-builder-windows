@@ -8,18 +8,35 @@ permissions:
   contents: read
 
 jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      sources: ${{ steps.select.outputs.sources }}
+    steps:
+      - id: select
+        env:
+          VC9_ONLY: ${{ contains(github.event.head_commit.message, 'vc9-only') }}
+        run: |
+          sources=$(jq -c 'map(select(env.VC9_ONLY != "true" or (.version | startswith("5.5.") | not)))' <<'JSON'
+          [
+            {"version": "5.3.29", "branch": "PHP-5.3-security-backports", "commit": "7428f586fbd4f1537477162c16c80ca72217f25c", "arch": "x86"},
+            {"version": "5.4.45", "branch": "PHP-5.4-security-backports", "commit": "ff3315590968f09d03e6c58890b5778fed4bec6c", "arch": "x86"},
+            {"version": "5.5.38", "branch": "PHP-5.5-security-backports", "commit": "b7e792d3a7328196ad8950084fe1e26827518b3d", "arch": "x86"},
+            {"version": "5.5.38", "branch": "PHP-5.5-security-backports", "commit": "b7e792d3a7328196ad8950084fe1e26827518b3d", "arch": "x64"}
+          ]
+          JSON
+          )
+          echo "sources=$sources" >> "$GITHUB_OUTPUT"
+
   build:
+    needs: plan
     name: PHP ${{ matrix.source.version }} / ${{ matrix.source.arch }} / ${{ matrix.ts }}
     runs-on: windows-2022
     strategy:
       fail-fast: false
       matrix:
         ts: [nts, ts]
-        source:
-          - {version: '5.3.29', branch: 'PHP-5.3-security-backports', commit: '7428f586fbd4f1537477162c16c80ca72217f25c', arch: x86}
-          - {version: '5.4.45', branch: 'PHP-5.4-security-backports', commit: 'ff3315590968f09d03e6c58890b5778fed4bec6c', arch: x86}
-          - {version: '5.5.38', branch: 'PHP-5.5-security-backports', commit: 'b7e792d3a7328196ad8950084fe1e26827518b3d', arch: x86}
-          - {version: '5.5.38', branch: 'PHP-5.5-security-backports', commit: 'b7e792d3a7328196ad8950084fe1e26827518b3d', arch: x64}
+        source: ${{ fromJSON(needs.plan.outputs.sources) }}
     env:
       BACKPORT_VERSION: ${{ matrix.source.version }}
       BACKPORT_COMMIT: ${{ matrix.source.commit }}
@@ -73,8 +90,23 @@ jobs:
         shell: pwsh
         run: ./backport-tools/scripts/backports/prepare-legacy.ps1 -Series $env:BACKPORT_VERSION.Substring(0, 3)
 
+      - name: Check out the legacy Windows SDK builder
+        uses: actions/checkout@v6
+        with:
+          repository: shivammathur/php-windows-builder
+          ref: 8b4d1274f4aef8d7c88315f3f7e173596d4ebc81
+          path: builder
+          persist-credentials: false
+
+      - name: Use Windows line endings for cmd.exe labels
+        shell: pwsh
+        run: |
+          $path = (Resolve-Path builder/php/BuildPhp/runner/task-legacy.bat).Path
+          $body = [IO.File]::ReadAllText($path).ReplaceLineEndings("`r`n")
+          [IO.File]::WriteAllText($path, $body, [Text.Encoding]::ASCII)
+
       - name: Build with the legacy Windows SDK
-        uses: shivammathur/php-windows-builder/php@8b4d1274f4aef8d7c88315f3f7e173596d4ebc81
+        uses: ./builder/php
         with:
           arch: ${{ matrix.source.arch }}
           ts: ${{ matrix.ts }}
