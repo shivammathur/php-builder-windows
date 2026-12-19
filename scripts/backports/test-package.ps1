@@ -22,7 +22,7 @@ if ([version]$Version -ge [version]'7.2.0') {
 
 $dir = Join-Path $env:RUNNER_TEMP "check-$Version-$Arch-$Ts"
 [IO.Compression.ZipFile]::ExtractToDirectory($binary.FullName, $dir)
-$oci = if ($Version -match '^5\.[34]\.') {
+$oci = if ($Version -match '^5\.[345]\.') {
     @('ext/php_oci8.dll', 'ext/php_oci8_11g.dll')
 } elseif ($Version.StartsWith('8.')) {
     'ext/php_oci8_19.dll'

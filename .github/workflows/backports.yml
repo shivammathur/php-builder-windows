@@ -9,6 +9,7 @@ permissions:
 
 jobs:
   plan:
+    if: "!contains(github.event.head_commit.message, 'verify-php55')"
     runs-on: ubuntu-latest
     outputs:
       sources: ${{ steps.select.outputs.sources }}
@@ -115,3 +116,34 @@ jobs:
         shell: pwsh
         run: |
           ./backport-tools/scripts/backports/test-package.ps1 -Version $env:BACKPORT_VERSION -Arch '${{ matrix.source.arch }}' -Ts '${{ matrix.ts }}'
+
+  verify-php55:
+    if: contains(github.event.head_commit.message, 'verify-php55')
+    name: PHP ${{ matrix.version }} / ${{ matrix.arch }} / ${{ matrix.ts }}
+    permissions:
+      actions: read
+      contents: read
+    runs-on: windows-2022
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ['5.5.38']
+        arch: [x86, x64]
+        ts: [nts, ts]
+    env:
+      BACKPORT_COMMIT: b7e792d3a7328196ad8950084fe1e26827518b3d
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: scripts/backports
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50426461137
+          name: artifacts-${{ matrix.version }}-${{ matrix.arch }}-${{ matrix.ts }}
+          path: artifacts
+      - name: Test the packaged PHP runtime
+        shell: pwsh
+        run: |
+          ./scripts/backports/test-package.ps1 -Version '${{ matrix.version }}' -Arch '${{ matrix.arch }}' -Ts '${{ matrix.ts }}'
