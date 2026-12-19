@@ -22,8 +22,14 @@ if ([version]$Version -ge [version]'7.2.0') {
 
 $dir = Join-Path $env:RUNNER_TEMP "check-$Version-$Arch-$Ts"
 [IO.Compression.ZipFile]::ExtractToDirectory($binary.FullName, $dir)
-$oci = if ($Version.StartsWith('8.')) { 'php_oci8_19.dll' } else { 'php_oci8_12c.dll' }
-foreach ($entry in @('php.exe','php-cgi.exe',"ext/$oci",'ext/php_pdo_oci.dll')) {
+$oci = if ($Version -match '^5\.[34]\.') {
+    @('ext/php_oci8.dll', 'ext/php_oci8_11g.dll')
+} elseif ($Version.StartsWith('8.')) {
+    'ext/php_oci8_19.dll'
+} else {
+    'ext/php_oci8_12c.dll'
+}
+foreach ($entry in @('php.exe','php-cgi.exe','ext/php_pdo_oci.dll') + $oci) {
     $bytes = [IO.File]::ReadAllBytes((Join-Path $dir $entry))
     $pe = [BitConverter]::ToInt32($bytes, 0x3c)
     $machine = [BitConverter]::ToUInt16($bytes, $pe + 4)
