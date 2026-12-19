@@ -37,7 +37,7 @@ jobs:
       - uses: actions/download-artifact@v7
         with:
           repository: shivammathur/winlib-builder
-          run-id: 50436427835
+          run-id: 50437725338
           github-token: ${{ github.token }}
           name: deps-${{ matrix.source.series }}-vc9-x64-partial
           path: kit
@@ -74,7 +74,7 @@ jobs:
         run: ./scripts/backports/build-vc9-x64.ps1 -Version '${{ matrix.source.version }}' -Ts '${{ matrix.ts }}'
       - name: Check the ZIPs, PHP and Oracle extensions
         shell: pwsh
-        run: ./scripts/backports/test-package.ps1 -Version '${{ matrix.source.version }}' -Arch x64 -Ts '${{ matrix.ts }}'
+        run: ./scripts/backports/test-vc9-x64.ps1 -Version '${{ matrix.source.version }}' -Ts '${{ matrix.ts }}'
       - uses: actions/upload-artifact@v7
         with:
           name: php-${{ matrix.source.version }}-vc9-x64-${{ matrix.ts }}
