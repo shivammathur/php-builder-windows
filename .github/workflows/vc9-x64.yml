@@ -3,6 +3,12 @@ on:
   push:
     branches: [feature/vc9-x64-builds]
   workflow_dispatch:
+    inputs:
+      sdk-run:
+        description: Verified winlib-builder run containing both dependency kits
+        required: true
+        default: '50437725338'
+        type: string
 
 permissions:
   contents: read
@@ -37,7 +43,7 @@ jobs:
       - uses: actions/download-artifact@v7
         with:
           repository: shivammathur/winlib-builder
-          run-id: 50437725338
+          run-id: ${{ inputs.sdk-run || '50437725338' }}
           github-token: ${{ github.token }}
           name: deps-${{ matrix.source.series }}-vc9-x64-partial
           path: kit
@@ -76,7 +82,8 @@ jobs:
         shell: pwsh
         run: ./scripts/backports/test-vc9-x64.ps1 -Version '${{ matrix.source.version }}' -Ts '${{ matrix.ts }}'
       - uses: actions/upload-artifact@v7
+        if: success() || (failure() && hashFiles('artifacts/*.zip') != '')
         with:
-          name: php-${{ matrix.source.version }}-vc9-x64-${{ matrix.ts }}
+          name: ${{ job.status == 'failure' && 'diagnostic-' || '' }}php-${{ matrix.source.version }}-vc9-x64-${{ matrix.ts }}
           path: artifacts/*.zip
           if-no-files-found: error

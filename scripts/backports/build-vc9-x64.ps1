@@ -35,6 +35,13 @@ Push-Location src
 try {
     if ((git rev-parse HEAD) -cne $env:BACKPORT_COMMIT) { throw 'Incorrect backport revision' }
     & "$PSScriptRoot\prepare-legacy.ps1" -Series $series
+    # mkdist enumerates PHP's direct imports. GLib also needs the SDK's gettext DLL.
+    $mkdist = (Resolve-Path 'win32/build/mkdist.php').Path
+    $dist = [IO.File]::ReadAllText($mkdist, [Text.Encoding]::Latin1)
+    $marker = '$ENCHANT_DLLS = array('
+    if (!$dist.Contains($marker)) { throw 'Unexpected PHP package layout' }
+    $dist = $dist.Replace($marker, $marker + "'libintl.dll', 'libenchant.dll',")
+    [IO.File]::WriteAllText($mkdist, $dist, [Text.Encoding]::Latin1)
     & cmd /d /c buildconf.bat
     if ($LASTEXITCODE) { throw 'buildconf failed' }
     $config = Get-Content "$tools\config\php5\config.$Ts.bat" -Raw

@@ -14,7 +14,8 @@ foreach ($file in $files) {
     }
 }
 Write-Host "Checked $($files.Count) packaged AMD64 images"
-$required = @('ext/php_interbase.dll','ext/php_pdo_firebird.dll','libenchant_ispell.dll','libenchant_myspell.dll')
+$required = @('ext/php_interbase.dll','ext/php_pdo_firebird.dll','libenchant_ispell.dll','libenchant_myspell.dll',
+              'ext/php_enchant.dll','libenchant.dll','glib-2.dll','gmodule-2.dll','libintl.dll')
 if ($Ts -eq 'ts') {
     $required += @('php5apache2_2.dll','php5apache2_2_filter.dll','php5apache2_4.dll')
 }
