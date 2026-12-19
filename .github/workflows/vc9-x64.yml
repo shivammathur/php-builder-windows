@@ -3,16 +3,9 @@ on:
   push:
     branches: [feature/vc9-x64-builds]
   workflow_dispatch:
-    inputs:
-      sdk-run:
-        description: Verified winlib-builder run containing both dependency kits
-        required: true
-        default: '50437725338'
-        type: string
 
 permissions:
   contents: read
-  actions: read
 
 jobs:
   build:
@@ -25,9 +18,11 @@ jobs:
         source:
           - version: '5.3.29'
             series: '5.3'
+            sdk-sha256: '7353a731477888521fac4d0f1706cb4f058b719eb8fa6f19e8ec106de6301d13'
             commit: 7428f586fbd4f1537477162c16c80ca72217f25c
           - version: '5.4.45'
             series: '5.4'
+            sdk-sha256: 'a51eda16b8ac32118046c3988e853cc8e90b631632d36687a1d2710ffe753b46'
             commit: ff3315590968f09d03e6c58890b5778fed4bec6c
     env:
       BACKPORT_COMMIT: ${{ matrix.source.commit }}
@@ -40,13 +35,22 @@ jobs:
           GIT_CONFIG_COUNT: 1
           GIT_CONFIG_KEY_0: core.autocrlf
           GIT_CONFIG_VALUE_0: 'false'
-      - uses: actions/download-artifact@v7
-        with:
-          repository: shivammathur/winlib-builder
-          run-id: ${{ inputs.sdk-run || '50437725338' }}
-          github-token: ${{ github.token }}
-          name: deps-${{ matrix.source.series }}-vc9-x64-partial
-          path: kit
+      - name: Download and verify the released VC9 x64 dependencies
+        shell: pwsh
+        env:
+          PHP_SERIES: ${{ matrix.source.series }}
+          SDK_SHA256: ${{ matrix.source.sdk-sha256 }}
+        run: |
+          $name = "deps-$env:PHP_SERIES-vc9-x64.zip"
+          $url = "https://github.com/shivammathur/php-builder-windows/releases/download/php$env:PHP_SERIES/$name"
+          $zip = Join-Path $env:RUNNER_TEMP $name
+          curl.exe -fsSL --retry 3 --connect-timeout 30 --max-time 300 -o $zip $url
+          if ($LASTEXITCODE) { throw "Download failed for $name" }
+          if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $env:SDK_SHA256) {
+              throw "Incorrect SHA-256 for $name"
+          }
+          [IO.Compression.ZipFile]::ExtractToDirectory($zip, (Join-Path $PWD 'kit'))
+          Write-Host "Verified $name ($env:SDK_SHA256)"
       - uses: actions/checkout@v6
         with:
           repository: shivammathur/php-src-backports
